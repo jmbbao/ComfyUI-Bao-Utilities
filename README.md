@@ -4,7 +4,7 @@
 </p>
 
 
-# COMFYUI-BAO-UTILITIES v0.2
+# COMFYUI-BAO-UTILITIES v0.21
 
 ## INSTALLATION
 Click the green CODE button to download the zip file, extract the folder, and place it into */ComfyUI/custom_nodes/* (rename it so that it doesn't have "-main" at the end).

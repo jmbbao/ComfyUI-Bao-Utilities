@@ -13,7 +13,7 @@ import folder_paths
 
 
 class LoadImageFolderLooper:
-    # Estado ligero en memoria por clave de carpeta/filtro/límite
+    # Estado ligero en memoria por clave de carpeta/filtro/límite/inicio
     _STATE = {}
 
     @classmethod
@@ -24,25 +24,25 @@ class LoadImageFolderLooper:
                     "default": "",
                     "tooltip": "Folder path (relative to input or absolute)"
                 }),
-                "stop": ("BOOLEAN", {
-                    "default": False,
-                    "tooltip": "Stop loading further images between runs"
-                }),
-                "reset": ("BOOLEAN", {
-                    "default": False,
-                    "tooltip": "Reset index back to 0"
-                }),
-            },
-            "optional": {
                 "name_filter": ("STRING", {
                     "default": "",
                     "tooltip": "Optional: loads only images with this text in the name"
+                }),
+                "start_index": ("INT", {
+                    "default": 0,
+                    "min": 0,
+                    "max": 1000000,
+                    "tooltip": "Start index should be 0"
                 }),
                 "image_load_limit": ("INT", {
                     "default": 0,
                     "min": 0,
                     "max": 10000,
                     "tooltip": "Limit on number of images to load (0 = no limit)"
+                }),
+                "launch_workflows": ("BOOLEAN", {
+                    "default": True,
+                    "tooltip": "Automatically queue next run while images remain"
                 }),
             }
         }
@@ -82,7 +82,14 @@ class LoadImageFolderLooper:
             m.update(str(os.path.getmtime(fp)).encode("utf-8"))
         return m.hexdigest()
 
-    def load_next_image(self, directory, stop=False, reset=False, name_filter="", image_load_limit=0):
+    def load_next_image(
+        self,
+        directory,
+        name_filter="",
+        start_index=0,
+        image_load_limit=0,
+        launch_workflows=False,
+    ):
         dir_path = self._resolve_dir(directory)
         if not os.path.exists(dir_path):
             raise FileNotFoundError(f"The specified directory does not exist: {dir_path}")
@@ -93,17 +100,18 @@ class LoadImageFolderLooper:
 
         total = len(files)
         sig = self._dir_signature(dir_path, files)
-        state_key = f"{os.path.abspath(dir_path)}|{name_filter}|{image_load_limit}"
+        safe_start = max(0, int(start_index))
+        state_key = f"{os.path.abspath(dir_path)}|{name_filter}|{safe_start}|{image_load_limit}"
 
         state = self._STATE.get(state_key)
-        if state is None or reset or state.get("sig") != sig:
-            state = {"index": 0, "sig": sig}
+        if state is None or state.get("sig") != sig:
+            state = {"index": safe_start, "sig": sig}
             self._STATE[state_key] = state
 
         idx = state["index"]
 
-        # Caso sin más imágenes o detenido
-        if stop or idx >= total:
+        # Caso sin más imágenes
+        if idx >= total:
             empty_img = torch.zeros((1, 64, 64, 3), dtype=torch.float32, device="cpu")
             empty_mask = torch.zeros((1, 64, 64), dtype=torch.float32, device="cpu")
             result = (empty_img, empty_mask, "", idx, total, False)
@@ -112,6 +120,7 @@ class LoadImageFolderLooper:
                     "has_more": [False],
                     "index": [idx],
                     "total": [total],
+                    "launch_workflows": [launch_workflows],
                 },
                 "result": result,
             }
@@ -153,18 +162,34 @@ class LoadImageFolderLooper:
                 "has_more": [has_more],
                 "index": [idx],
                 "total": [total],
+                "launch_workflows": [launch_workflows],
             },
             "result": result,
         }
 
     @classmethod
-    def IS_CHANGED(cls, directory, stop=False, reset=False, name_filter="", image_load_limit=0):
+    def IS_CHANGED(
+        cls,
+        directory,
+        name_filter="",
+        start_index=0,
+        image_load_limit=0,
+        launch_workflows=False,
+    ):
         # Fuerza reevaluación en cada ejecución para avanzar por la carpeta
-        return f"{os.times().elapsed}_{stop}_{reset}"
+        return f"{os.times().elapsed}_{start_index}_{launch_workflows}"
 
     @classmethod
-    def VALIDATE_INPUTS(cls, directory, stop=False, reset=False, name_filter="", image_load_limit=0):
+    def VALIDATE_INPUTS(
+        cls,
+        directory,
+        name_filter="",
+        start_index=0,
+        image_load_limit=0,
+        launch_workflows=False,
+    ):
         if not directory:
             return "You must specify a directory."
+        if start_index < 0:
+            return "start_index must be 0 or greater."
         return True
-
