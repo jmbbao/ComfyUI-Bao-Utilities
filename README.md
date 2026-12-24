@@ -75,19 +75,23 @@ Not yet finished, more features will be added, but it already works.
 <br>
 
 ## Bao-Load Image & Output Name 📁
-It reads an image and allows you to retrieve its name (which you can then plug into the `filename` field of the `Bao-Save Image Webp 📷️` node); this ensures that the final image you obtain has the same name as the original.
+It reads an image and allows you to retrieve its name (which you can then plug into the `filename` field of the "Bao-Save Image Webp 📷️" node); this ensures that the final image you obtain has the same name as the original.
 
 <br>
 
 ## Bao-Load Image Folder & Output Names 📁
-Loads images from a folder and delivers them to the workflow as a list. The workflow will work on all of them and in the end it will write all the images at the same time. That requires a lot of RAM since everything is stored there, so it will not work if there are more than 15 images (with 32 GB of RAM in the system). To solve this there is the node: Bao-Load Image Folder Looper 📁 which will load an image and launch the workflow so the images will be written to disk after each execution of the workflow.
+Loads images from a folder and delivers them to the workflow as a list. The workflow will work on all of them and in the end it will write all the images at the same time. That requires a lot of RAM since everything is stored there, so it will not work if there are more than 15 images (with 32 GB of RAM in the system). To solve this there is the node: "Bao-Load Image Folder Looper 📁" which will load an image and launch the workflow so the images will be written to disk after each execution of the workflow.
 
 <br>
 
 ## Bao-Load Image Folder Looper 📁
-It loads images from a folder, executes the workflow, and writes the resulting image to disk before moving on to the next image. This allows for the processing of many images at once (unlike the previous node, "Bao-Load Image Folder & Output Names 📁").
+It loads images from a folder, executes the workflow, and writes the resulting image to disk before moving on to the next image. This allows for the processing of many images at once (unlike the previous node "Bao-Load Image Folder & Output Names 📁").
 
 The web/js/ folder contains the script needed to execute the workflow for each image.
 
 <br>
 
+## Bao-Load Image By Index 📁
+This is intended for use with the preceding node, "Bao-Load Image Folder Looper 📁," to allow for loading images from a different folder. Add as many of these nodes as you need in order to load images from various folders. You must connect the index output from the "Bao-Load Image Folder Looper 📁" node to it.
+
+<br>

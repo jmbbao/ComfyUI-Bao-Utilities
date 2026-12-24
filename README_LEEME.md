@@ -78,12 +78,12 @@ No finalizado aún falta añadir más cosas, pero ya funciona.
 <br>
 
 ## Bao-Load Image & Output Name 📁
-Lee una imagen y permite leer su nombre (que puedes enchufar en el campo filename del nodo (Bao-Save Image Webp 📷️) de esa forma la imagen que obtienes final tendrá el mismo nombre que la original. 
+Lee una imagen y permite leer su nombre (que puedes enchufar en el campo filename del nodo "Bao-Save Image Webp 📷️" de esa forma la imagen que obtienes final tendrá el mismo nombre que la original. 
 
 <br>
 
 ## Bao-Load Image Folder & Output Names 📁
-Carga imágenes desde una carpeta y las entrega al workflow como una lista. El workflow trabajará sobre todas y al final escribirá todas las imágenes a la vez. Eso requiere mucha memoria RAM pues allí se va almacenando todo, así que no funcionará si son más de 15 imágenes (con 32 GB de RAM en el sistema). Para solucionarlo está el nodo: Bao-Load Image Folder Looper 📁 que irá cargando una imagen y lanzando el workflow por lo que se irán escribiendo las imágenes en disco después de cada ejecución del workflow.
+Carga imágenes desde una carpeta y las entrega al workflow como una lista. El workflow trabajará sobre todas y al final escribirá todas las imágenes a la vez. Eso requiere mucha memoria RAM pues allí se va almacenando todo, así que no funcionará si son más de 15 imágenes (con 32 GB de RAM en el sistema). Para solucionarlo está el nodo: "Bao-Load Image Folder Looper 📁" que irá cargando una imagen y lanzando el workflow por lo que se irán escribiendo las imágenes en disco después de cada ejecución del workflow.
 
 <br>
 
@@ -94,3 +94,7 @@ La carpeta web/js/ tiene el script necesario para ir ejecutando el workflow con 
 
 <br>
 
+## Bao-Load Image By Index 📁
+Es para usar con el nodo anterior "Bao-Load Image Folder Looper 📁" para poder cargar imágenes desde otra carpeta. Añade tantos de estos nodos como imágenes de diferentes carpetas necesites cargar. Necesita que le metas el index que sale del nodo "Bao-Load Image Folder Looper 📁"
+
+<br>
