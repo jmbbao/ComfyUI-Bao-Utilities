@@ -1,6 +1,6 @@
 # 
 # Created with the help of Gemini IA
-# Save Image Webp 📷️ v0.1
+# Save Image Webp 📷️ v0.2
 # 
 
 import os
@@ -41,7 +41,8 @@ class SaveImageWebp:
             "hidden": {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO"},
         }
 
-    RETURN_TYPES = ()
+    RETURN_TYPES = ("IMAGE",)
+    RETURN_NAMES = ("Images",)
     FUNCTION = "save_images"
     OUTPUT_NODE = True
     CATEGORY = "image/save"
@@ -72,7 +73,7 @@ class SaveImageWebp:
             file = os.path.join(full_output_folder, filename_with_ext)
             
             # --- OPCIONAL: Evitar sobrescribir añadiendo un contador si ya existe ---
-            counter = 1
+            counter = 2
             while os.path.exists(file):
                 filename_with_ext = f"{base_filename}_{counter:05d}.webp"
                 file = os.path.join(full_output_folder, filename_with_ext)
@@ -104,5 +105,5 @@ class SaveImageWebp:
                 "type": self.type
             })
 
-        return {"ui": {"images": results}}
+        return {"ui": {"images": results}, "result": (images,)}
 

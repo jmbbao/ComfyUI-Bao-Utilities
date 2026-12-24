@@ -4,10 +4,15 @@
 # Bao-Merge List of Tiles to Image
 # 
 
+import os
+from pathlib import Path
 import math
+import numpy as np
+from PIL import Image, ImageOps
+from comfy_api.latest import IO
 import torch
 import torch.nn.functional as F
-from comfy_api.latest import IO
+
 
 MAX_RESOLUTION = 32768
 
@@ -282,4 +287,138 @@ class BaoImageMergeTileList(IO.ComfyNode):
         merged_image = torch.clamp(merged_image, 0.0, 1.0)
 
         return IO.NodeOutput(merged_image)
+
+
+class BaoMergeTilesFromFolder(IO.ComfyNode):
+    IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
+
+    @classmethod
+    def define_schema(cls):
+        return IO.Schema(
+            node_id="BaoMergeTilesFromFolder",
+            display_name="Bao-Merge Tiles from Folder (Auto Grid)",
+            category="Bao/image",
+            search_aliases=["bao merge", "merge folder", "stitch tiles", "columns overlap"],
+            description="Loads tiles from a folder sorted alphabetically ascending, infers tile sizes, and reconstructs the image using columns and pixel overlap.",
+            inputs=[
+                IO.String.Input("folder_path", default="", multiline=False),
+                IO.Int.Input("columns", default=3, min=1, max=64, step=1),
+                IO.Int.Input("overlap", default=128, min=0, max=4096, step=8),
+                IO.Combo.Input("blend_mode", options=["cosine", "linear"], default="cosine"),
+                IO.Float.Input("feather_strength", default=1.0, min=0.0, max=1.0, step=0.05),
+                IO.Combo.Input("device", options=["auto", "cpu", "cuda"], default="auto"),
+            ],
+            outputs=[
+                IO.Image.Output("image", is_output_list=False),
+                IO.Int.Output("reconstructed_width"),
+                IO.Int.Output("reconstructed_height"),
+                IO.Int.Output("tile_count"),
+            ],
+        )
+
+    @classmethod
+    def _resolve_device(cls, requested: str) -> torch.device:
+        if requested == "cpu":
+            return torch.device("cpu")
+        if requested == "cuda":
+            return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    @classmethod
+    def _load_image_tensor(cls, path: Path) -> torch.Tensor:
+        with Image.open(path) as img:
+            img = ImageOps.exif_transpose(img).convert("RGB")
+            arr = np.asarray(img, dtype=np.float32) / 255.0
+        return torch.from_numpy(arr).unsqueeze(0)  # [1, H, W, 3]
+
+    @classmethod
+    def execute(cls, folder_path, columns, overlap, blend_mode, feather_strength, device="auto"):
+        folder = Path(folder_path.strip())
+        if not folder.exists() or not folder.is_dir():
+            raise ValueError(f"La carpeta no existe o no es válida: {folder_path}")
+
+        files = sorted(
+            (p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in cls.IMAGE_EXTENSIONS),
+            key=lambda p: p.name.lower(),
+        )
+        if not files:
+            raise ValueError(f"No se encontraron imágenes en: {folder_path}")
+
+        num_tiles = len(files)
+        rows = math.ceil(num_tiles / columns)
+        target_device = cls._resolve_device(device)
+        dtype = torch.float32
+
+        # Primera pasada ligera: solo dimensiones por cabecera (sin mantener tensores en RAM)
+        tile_sizes = []
+        col_widths = [0] * columns
+        row_heights = [0] * rows
+        for idx, path in enumerate(files):
+            with Image.open(path) as img:
+                img = ImageOps.exif_transpose(img)
+                tw, th = img.size
+            r, c = divmod(idx, columns)
+            tile_sizes.append((tw, th))
+            col_widths[c] = max(col_widths[c], tw)
+            row_heights[r] = max(row_heights[r], th)
+
+        x_positions = [0]
+        for c in range(columns - 1):
+            stride_x = max(1, col_widths[c] - min(overlap, col_widths[c] - 1))
+            x_positions.append(x_positions[-1] + stride_x)
+
+        y_positions = [0]
+        for r in range(rows - 1):
+            stride_y = max(1, row_heights[r] - min(overlap, row_heights[r] - 1))
+            y_positions.append(y_positions[-1] + stride_y)
+
+        canvas_w = max(x_positions[i % columns] + tile_sizes[i][0] for i in range(num_tiles))
+        canvas_h = max(y_positions[i // columns] + tile_sizes[i][1] for i in range(num_tiles))
+
+        def run_merge(active_device: torch.device):
+            canvas = torch.zeros((1, canvas_h, canvas_w, 3), device=active_device, dtype=dtype)
+            weights = torch.zeros((1, canvas_h, canvas_w, 1), device=active_device, dtype=dtype)
+
+            for idx, path in enumerate(files):
+                r, c = divmod(idx, columns)
+                tile = cls._load_image_tensor(path).to(device=active_device, dtype=dtype)
+                _, region_h, region_w, _ = tile.shape
+
+                x_start = x_positions[c]
+                y_start = y_positions[r]
+                x_end = x_start + region_w
+                y_end = y_start + region_h
+
+                weight_mask = BaoImageMergeTileList.build_tile_mask(
+                    region_h=region_h,
+                    region_w=region_w,
+                    x_start=x_start,
+                    y_start=y_start,
+                    x_end=x_end,
+                    y_end=y_end,
+                    canvas_w=canvas_w,
+                    canvas_h=canvas_h,
+                    ovlp=overlap,
+                    blend_mode=blend_mode,
+                    feather_strength=feather_strength,
+                    device=active_device,
+                    dtype=dtype,
+                )
+
+                canvas[:, y_start:y_end, x_start:x_end, :] += tile * weight_mask
+                weights[:, y_start:y_end, x_start:x_end, :] += weight_mask
+                del tile, weight_mask
+
+            merged = torch.clamp(canvas / torch.clamp(weights, min=1e-4), 0.0, 1.0)
+            return merged.cpu()
+
+        try:
+            merged_cpu = run_merge(target_device)
+        except torch.cuda.OutOfMemoryError:
+            if target_device.type != "cuda":
+                raise
+            torch.cuda.empty_cache()
+            merged_cpu = run_merge(torch.device("cpu"))
+
+        return IO.NodeOutput(merged_cpu, canvas_w, canvas_h, num_tiles)
 

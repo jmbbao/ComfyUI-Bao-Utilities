@@ -39,7 +39,12 @@ Similar to the previous option, but it allows you to specify the number of piece
 <br>
 
 ## Bao-Merge List of Tiles to Image
-Reconstructs the image from the individual pieces.
+Reconstructs the final image from the individual pieces.
+
+<br>
+
+## Bao-Merge Tiles from Folder (Auto Grid)
+Reconstructs the image from images stored in a folder.
 
 <br>
 
@@ -51,16 +56,16 @@ The web/js/ folder contains the script required to create a new input and a new 
 <br>
 
 ##Bao-Save Image Webp 📷️
-Allows you to save images in WebP format and optionally save a file with the workflow.
+Allows you to specify a folder (which will be located in /outputs).
+
+Allows you to specify a filename, which can be linked to the "filename" output of the nodes shown below—nodes that read images from folders and provide the filename (among other data) for use here.
+
+Allows you to save in WebP format and export a .json file containing the workflow.
 
 <br>
 
 ## Bao-Folder to Webp Converter 📁️ -> 📷️
-You specify a source folder containing PNGs with workflows and a destination folder. 
-
-It converts the PNGs to WebP format, and creaes a json file too with the workflow. 
-
-This allows you to reduce the size of folders containing PNGs with workflows.
+You specify a source folder containing PNGs with embedded workflows, as well as a destination folder; it then converts the PNGs to WebP format, while also preserving the workflow in a separate file. This allows you to reduce the size of your folders containing PNGs with workflows.
 
 <br>
 
@@ -70,13 +75,19 @@ Not yet finished, more features will be added, but it already works.
 <br>
 
 ## Bao-Load Image & Output Name 📁
-Not yet finished, more features will be added, but it already works.
+It reads an image and allows you to retrieve its name (which you can then plug into the `filename` field of the `Bao-Save Image Webp 📷️` node); this ensures that the final image you obtain has the same name as the original.
 
 <br>
 
-##Bao-Load Image Folder & Output Names 📁
-Not yet finished, more features will be added, but it already works.
+## Bao-Load Image Folder & Output Names 📁
+Loads images from a folder and delivers them to the workflow as a list. The workflow will work on all of them and in the end it will write all the images at the same time. That requires a lot of RAM since everything is stored there, so it will not work if there are more than 15 images (with 32 GB of RAM in the system). To solve this there is the node: Bao-Load Image Folder Looper 📁 which will load an image and launch the workflow so the images will be written to disk after each execution of the workflow.
 
 <br>
 
+## Bao-Load Image Folder Looper 📁
+It loads images from a folder, executes the workflow, and writes the resulting image to disk before moving on to the next image. This allows for the processing of many images at once (unlike the previous node, "Bao-Load Image Folder & Output Names 📁").
+
+The web/js/ folder contains the script needed to execute the workflow for each image.
+
+<br>
 
