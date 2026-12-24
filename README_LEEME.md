@@ -4,7 +4,7 @@
 </p>
 
 
-# COMFYUI-BAO-UTILITIES v0.1
+# COMFYUI-BAO-UTILITIES v0.2
 
 Telegram group: https://t.me/iasenlocal
 
