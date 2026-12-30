@@ -3,7 +3,6 @@
 # Load Image Folder Looper 📁 v0.1
 # 
 
-
 import os
 import hashlib
 import torch
@@ -13,7 +12,8 @@ import folder_paths
 
 
 class LoadImageFolderLooper:
-    # Estado ligero en memoria por clave de carpeta/filtro/límite/inicio
+    # Estado ligero en memoria por directorio/filtro
+    # Solo guardamos el índice actual y la firma del directorio
     _STATE = {}
 
     @classmethod
@@ -32,7 +32,7 @@ class LoadImageFolderLooper:
                     "default": 0,
                     "min": 0,
                     "max": 1000000,
-                    "tooltip": "Start index should be 0"
+                    "tooltip": "Index to start from when initiating a run (resets to this if not auto-looping)"
                 }),
                 "image_load_limit": ("INT", {
                     "default": 0,
@@ -101,17 +101,27 @@ class LoadImageFolderLooper:
         total = len(files)
         sig = self._dir_signature(dir_path, files)
         safe_start = max(0, int(start_index))
-        state_key = f"{os.path.abspath(dir_path)}|{name_filter}|{safe_start}|{image_load_limit}"
+        
+        # Clave identificativa única por carpeta/filtro/límite
+        state_key = f"{os.path.abspath(dir_path)}|{name_filter}|{image_load_limit}"
 
-        state = self._STATE.get(state_key)
-        if state is None or state.get("sig") != sig:
-            state = {"index": safe_start, "sig": sig}
-            self._STATE[state_key] = state
-
+        # Si launch_workflows está en OFF, o si es la primera vez,
+        # o si la firma de archivos ha cambiado, RESETEAMOS al start_index solicitado
+        if not launch_workflows or state_key not in self._STATE or self._STATE[state_key].get("sig") != sig:
+            self._STATE[state_key] = {"index": safe_start, "sig": sig}
+        
+        state = self._STATE[state_key]
         idx = state["index"]
+
+        # Si por algún motivo el start_index externo cambió (el usuario lo editó en la UI), respetarlo:
+        if idx < safe_start:
+            idx = safe_start
+            state["index"] = idx
 
         # Caso sin más imágenes
         if idx >= total:
+            # Reseteamos el estado para que la próxima ejecución empiece limpia desde safe_start
+            state["index"] = safe_start
             empty_img = torch.zeros((1, 64, 64, 3), dtype=torch.float32, device="cpu")
             empty_mask = torch.zeros((1, 64, 64), dtype=torch.float32, device="cpu")
             result = (empty_img, empty_mask, "", idx, total, False)
@@ -120,7 +130,7 @@ class LoadImageFolderLooper:
                     "has_more": [False],
                     "index": [idx],
                     "total": [total],
-                    "launch_workflows": [launch_workflows],
+                    "launch_workflows": [False],
                 },
                 "result": result,
             }
@@ -155,6 +165,11 @@ class LoadImageFolderLooper:
         # Avanzamos el puntero para la próxima ejecución
         state["index"] = idx + 1
         has_more = (idx + 1) < total
+        
+        # Si no hay más, o si launch_workflows está apagado, reseteamos para la próxima vez
+        if not has_more:
+            state["index"] = safe_start
+
         result = (image_tensor, mask_tensor, base_filename, idx, total, has_more)
 
         return {
@@ -176,7 +191,7 @@ class LoadImageFolderLooper:
         image_load_limit=0,
         launch_workflows=False,
     ):
-        # Fuerza reevaluación en cada ejecución para avanzar por la carpeta
+        # Fuerza reevaluación en cada ejecución
         return f"{os.times().elapsed}_{start_index}_{launch_workflows}"
 
     @classmethod
